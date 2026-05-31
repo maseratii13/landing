@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LP Manager — Architecture Risk Report</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    :root { --bg: #0f1115; --card: #1a1d24; --text: #e8eaed; --muted: #9aa0a6; --accent: #e8a54b; --crit: #ef4444; --high: #f97316; --med: #eab308; --low: #22c55e; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; line-height: 1.6; }
+    header { padding: 2rem; border-bottom: 1px solid #333; }
+    h1 { margin: 0; color: var(--accent); }
+    main { max-width: 1100px; margin: 0 auto; padding: 2rem; }
+    section { margin-bottom: 3rem; }
+    h2 { border-left: 4px solid var(--accent); padding-left: 0.75rem; }
+    .score { font-size: 3rem; font-weight: 700; color: var(--high); }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+    th, td { border: 1px solid #333; padding: 0.5rem 0.75rem; text-align: left; }
+    th { background: var(--card); }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; }
+    .badge-critical { background: var(--crit); color: #fff; }
+    .badge-high { background: var(--high); color: #fff; }
+    .badge-medium { background: var(--med); color: #000; }
+    .strength { border-left: 4px solid var(--low); padding: 1rem; background: var(--card); margin: 0.5rem 0; }
+    pre { background: #0a0c10; padding: 1rem; overflow-x: auto; font-size: 0.85rem; }
+    .diagram-container { background: var(--card); padding: 1rem; margin: 1rem 0; border-radius: 8px; }
+    .diagram-container h4 { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>LP Manager — Architecture Risk Report</h1>
+    <p>Generated: 2026-06-01 · Target: f:\0P\landing · Opsera architecture-analyze (3-pass)</p>
+  </header>
+  <main>
+    <section id="score">
+      <h2>Risk Landscape</h2>
+      <p><strong>Risk Score: <span class="score">62</span> / 100</strong> — High Risk</p>
+      <p>Formula: min(100, round(log₁₀(C×100 + H×30 + M×10 + L×3 + 1) × 25)) → log₁₀(314)×25 ≈ 62</p>
+      <table>
+        <tr><th>Severity</th><th>Count</th></tr>
+        <tr><td>Critical</td><td>2</td></tr>
+        <tr><td>High</td><td>3</td></tr>
+        <tr><td>Medium</td><td>2</td></tr>
+        <tr><td>Low</td><td>1</td></tr>
+      </table>
+    </section>
+
+    <section id="glance">
+      <h2>Architecture at a Glance</h2>
+      <div class="diagram-container"><h4>1. System Architecture</h4>
+        <pre class="mermaid">graph TB
+  subgraph Client["Browser"]
+    UI[Next.js App Router]
+  end
+  subgraph App["Next.js 16 Server"]
+    PROXY[proxy.ts auth]
+    RSC[RSC Pages]
+    SA[Server Actions]
+  end
+  subgraph Supabase["Supabase"]
+    AUTH[Auth cookies]
+    DB[(Postgres)]
+    STG[Storage landing-images]
+    EF[Edge Functions]
+  end
+  UI -->|"HTTPS"| PROXY
+  PROXY --> RSC
+  RSC --> SA
+  SA -->|"anon+JWT"| DB
+  SA -->|"service role"| STG
+  RSC --> EF</pre>
+      </div>
+      <div class="diagram-container"><h4>2. Auth / Security Map</h4>
+        <pre class="mermaid">graph TD
+  P[proxy.ts] -->|protected| HOME["/ library"]
+  P -->|protected| PAGES["/pages/*"]
+  P -->|protected| PREV["/preview"]
+  P -->|public| LOGIN["/login"]
+  P -->|public| SLUG["/[slug] active LP"]
+  style SLUG fill:#22c55e33
+  style HOME fill:#e8a54b33</pre>
+      </div>
+      <div class="diagram-container"><h4>3. Data Flow</h4>
+        <pre class="mermaid">graph TB
+  LP[LibraryPage client] -->|toggle/create| SA1[actions/pages.ts]
+  PD[PageDetail client] -->|blocks/pixel| SA2[actions/pages pixels images]
+  SA1 --> DB[(landing_pages)]
+  SA2 --> DB
+  SA2 --> STG[Storage]
+  VIS[Visitor] --> SLUG["/[slug]"] --> DB</pre>
+      </div>
+      <div class="diagram-container"><h4>4. Failure Mode Map</h4>
+        <pre class="mermaid">graph TD
+  F1[Supabase down] --> E1[All CRUD fails 5xx]
+  F2[RLS misconfigured] --> E2[IDOR / data leak]
+  F3[Service role leak] --> E3[Storage bypass]
+  F4[Edge fn not deployed] --> E4[No visit tracking]</pre>
+      </div>
+      <table>
+        <tr><th>Metric</th><th>Value</th><th>Source</th></tr>
+        <tr><td>Framework</td><td>Next.js 16.2.6</td><td>package.json</td></tr>
+        <tr><td>Routes</td><td>6 app routes</td><td>app/</td></tr>
+        <tr><td>Auth coverage</td><td>~67% routes gated</td><td>proxy.ts</td></tr>
+        <tr><td>Test files</td><td>1</td><td>lib/utils.test.ts</td></tr>
+        <tr><td>CI</td><td>None detected</td><td>—</td></tr>
+        <tr><td>Git</td><td>Not initialized locally</td><td>—</td></tr>
+      </table>
+    </section>
+
+    <section id="strengths">
+      <h2>What Works Well</h2>
+      <div class="strength"><strong>Supabase SSR auth</strong> — cookie-based session via <code>proxy.ts</code> and <code>@supabase/ssr</code>; dashboard routes redirect to login.</div>
+      <div class="strength"><strong>Server Actions pattern</strong> — mutations centralized in <code>actions/</code> with <code>getUser()</code> guard.</div>
+      <div class="strength"><strong>Pixel input validation</strong> — <code>actions/pixels.ts</code> validates pixel ID and events array.</div>
+      <div class="strength"><strong>Upload constraints</strong> — 5MB cap and MIME allowlist in <code>actions/images.ts</code>.</div>
+      <div class="strength"><strong>Edge function stubs</strong> — compliance-check, track-visit, capi-event present under <code>supabase/functions/</code>.</div>
+    </section>
+
+    <section id="findings">
+      <h2>Critical &amp; High Findings</h2>
+      <table>
+        <tr><th>Finding</th><th>Severity</th><th>File</th><th>Fix effort</th></tr>
+        <tr><td>Mutations without owner_id filter</td><td><span class="badge badge-critical">Critical</span></td><td>actions/pages.ts</td><td>~45 min</td></tr>
+        <tr><td>deleteImage no auth / path check</td><td><span class="badge badge-critical">Critical</span></td><td>actions/images.ts:39</td><td>~30 min</td></tr>
+        <tr><td>Pixel raw_code → dangerouslySetInnerHTML</td><td><span class="badge badge-high">High</span></td><td>app/[slug]/page.tsx</td><td>~2 h</td></tr>
+        <tr><td>No migrations / RLS in repo</td><td><span class="badge badge-high">High</span></td><td>supabase/</td><td>1–2 days</td></tr>
+        <tr><td>ignoreBuildErrors: true</td><td><span class="badge badge-medium">Medium</span></td><td>next.config.mjs</td><td>multi-sprint</td></tr>
+      </table>
+      <h3>Fix: owner_id on update (excerpt)</h3>
+      <pre>// actions/pages.ts — add to all mutations
+const { supabase, user } = await getUser()
+await supabase.from('landing_pages').update(data).eq('id', id).eq('owner_id', user.id)</pre>
+      <h3>Fix: deleteImage guard (excerpt)</h3>
+      <pre>export async function deleteImage(path: string, pageId?: string) {
+  const { user } = await getUser()
+  if (!path.startsWith(`${user.id}/`)) throw new Error('Forbidden')
+  // ... remove via user-scoped client or validated path
+}</pre>
+    </section>
+
+    <section id="roadmap">
+      <h2>Remediation Roadmap</h2>
+      <h3>Fix today (&lt;2 h)</h3>
+      <ul>
+        <li>Add <code>.eq('owner_id', user.id)</code> to all <code>actions/pages.ts</code> mutations</li>
+        <li>Auth + path prefix check on <code>deleteImage</code></li>
+        <li>Verify page ownership before <code>uploadImage</code></li>
+      </ul>
+      <h3>This sprint</h3>
+      <ul>
+        <li>Import Supabase migrations into repo; document RLS policies</li>
+        <li>Add GitHub Actions: lint, test:run, build</li>
+        <li>Update CLAUDE.md to reflect Supabase (not mock)</li>
+      </ul>
+      <h3>Next quarter</h3>
+      <ul>
+        <li>Wire edge functions (track-visit, compliance-check, capi-event)</li>
+        <li>Zod schemas for blocks; disable ignoreBuildErrors</li>
+        <li>Split page-detail into smaller modules</li>
+      </ul>
+    </section>
+  </main>
+  <script>mermaid.initialize({ startOnLoad: true, theme: 'dark' });</script>
+</body>
+</html>
